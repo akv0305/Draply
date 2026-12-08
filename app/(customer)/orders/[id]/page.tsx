@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import { OrderProgressPoller } from "@/components/customer/order-progress-poller";
 import { ReturnRequestButton } from "@/components/customer/return-request-button";
 import { computeTrialTotals, getTrialDepositPct } from "@/lib/trial/config";
+import { TrialDecisions } from "@/components/customer/trial-decisions";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,11 @@ export default async function OrderDetailPage({
           store: { select: { name: true, pincode: true } },
         },
       },
+      trial: {
+        include: {
+          items: { select: { orderItemId: true, decision: true } },
+        },
+      },
     },
   });
 
@@ -96,6 +102,46 @@ export default async function OrderDetailPage({
     })),
     getTrialDepositPct()
   ).pendingLiabilityPaise;
+
+  // ── Trial decision state ──────────────────────────────────────────────────
+  const trialItems = order.items.filter((i) => i.isTrial);
+  const trial = order.trial;
+  const isAlreadyConfirmed = !!trial && trial.items.length > 0;
+  const isSettled = !!trial?.closedAt;
+
+  const initialReturnItemIds = trial
+    ? trial.items
+        .filter((ti) => ti.decision === "RETURNED")
+        .map((ti) => ti.orderItemId)
+    : [];
+
+  // Settlement from stored decisions (same formula as the server action).
+  let settlementPaise = 0;
+  let settlementType: "COLLECT" | "REFUND" | "NONE" | null = null;
+  if (isAlreadyConfirmed) {
+    const pct = getTrialDepositPct();
+    for (const item of trialItems) {
+      const lineTotal = item.unitPricePaise * item.qty;
+      const depositForLine = Math.round((lineTotal * pct) / 100);
+      if (initialReturnItemIds.includes(item.id))
+        settlementPaise -= depositForLine;
+      else settlementPaise += lineTotal - depositForLine;
+    }
+    settlementType =
+      settlementPaise > 0 ? "COLLECT" : settlementPaise < 0 ? "REFUND" : "NONE";
+  }
+
+  // Show the decision component while delivered, and keep it (Case C) once
+  // settled, when the order has moved on to COMPLETED.
+  const showTrialDecisions =
+    isTrialOrder &&
+    trialItems.length > 0 &&
+    (isDelivered || (order.status === "COMPLETED" && isSettled));
+
+  const netPaidPaise =
+    order.totalPaise +
+    (settlementPaise > 0 ? settlementPaise : 0) -
+    (settlementPaise < 0 ? Math.abs(settlementPaise) : 0);
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
@@ -184,13 +230,28 @@ export default async function OrderDetailPage({
                   : "Return window has closed (7 days from delivery)."}
               </p>
             )}
-            {isDelivered && isTrialOrder && (
-              <p className="pt-1 text-xs text-muted-foreground">
-                Trial decisions UI coming soon — Keep / Return buttons will
-                appear here.
-              </p>
-            )}
           </div>
+
+          {/* ── Trial decisions (keep / return → settlement) ──────────────── */}
+          {showTrialDecisions && (
+            <TrialDecisions
+              orderId={order.id}
+              depositPct={getTrialDepositPct()}
+              items={trialItems.map((i) => ({
+                orderItemId: i.id,
+                productTitle: i.variant.product.title,
+                size: i.variant.size,
+                color: i.variant.color,
+                qty: i.qty,
+                unitPricePaise: i.unitPricePaise,
+              }))}
+              initialReturnItemIds={initialReturnItemIds}
+              isAlreadyConfirmed={isAlreadyConfirmed}
+              settlementPaise={settlementPaise}
+              settlementType={settlementType}
+              isSettled={isSettled}
+            />
+          )}
 
           <Separator />
 
@@ -213,6 +274,37 @@ export default async function OrderDetailPage({
                 Deposit paid: {fmt(order.totalPaise)}. Pending liability (to be
                 settled after trial decisions): {fmt(pendingLiabilityPaise)}.
               </p>
+            )}
+            {isTrialOrder && isAlreadyConfirmed && (
+              <div className="space-y-1 rounded border border-zinc-100 p-3">
+                <h3 className="text-sm font-semibold text-zinc-900">
+                  Full order recap
+                </h3>
+                <div className="flex justify-between text-xs">
+                  <span className="text-zinc-600">Gross items total</span>
+                  <span>{fmt(order.itemsTotalPaise)}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-zinc-600">Deposit paid at checkout</span>
+                  <span>{fmt(order.totalPaise)}</span>
+                </div>
+                <div className="flex justify-between text-xs">
+                  <span className="text-zinc-600">Trial settlement</span>
+                  <span>
+                    {fmt(Math.abs(settlementPaise))} (
+                    {settlementType === "COLLECT"
+                      ? "to collect"
+                      : settlementType === "REFUND"
+                      ? "refund due"
+                      : "none"}
+                    )
+                  </span>
+                </div>
+                <div className="flex justify-between text-xs font-semibold">
+                  <span>Net total paid (if settled)</span>
+                  <span>{fmt(netPaidPaise)}</span>
+                </div>
+              </div>
             )}
             <div className="flex justify-between pt-1 text-xs text-zinc-500">
               <span>Payment</span>
