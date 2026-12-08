@@ -10,6 +10,7 @@ export type CartLine = {
   productId: string;
   productTitle: string;
   productActive: boolean;
+  isTrialEligible: boolean;
   storeId: string;
   storeName: string;
   size: string;
@@ -66,7 +67,13 @@ export async function getCartSummary(): Promise<CartSummary> {
     where: { id: { in: variantIds } },
     include: {
       product: {
-        select: { id: true, title: true, isActive: true, storeId: true },
+        select: {
+          id: true,
+          title: true,
+          isActive: true,
+          isTrialEligible: true,
+          storeId: true,
+        },
       },
       inventory: { select: { qty: true } },
     },
@@ -103,6 +110,7 @@ export async function getCartSummary(): Promise<CartSummary> {
       productId: v.product.id,
       productTitle: v.product.title,
       productActive: v.product.isActive,
+      isTrialEligible: v.product.isTrialEligible,
       storeId: v.product.storeId,
       storeName: store?.name ?? "Unknown store",
       size: v.size,

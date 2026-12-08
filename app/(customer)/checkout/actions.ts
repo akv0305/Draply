@@ -5,6 +5,11 @@ import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getCartSummary } from "@/lib/cart/get-cart-summary";
 import { ok, err, type Result } from "@/lib/utils/result";
+import {
+  computeTrialTotals,
+  getTrialDepositPct,
+  getTrialMaxItems,
+} from "@/lib/trial/config";
 
 // ── Helper: generate a random 4-digit OTP string ─────────────────────────────
 function generateOtp(): string {
@@ -21,7 +26,9 @@ function generateOtp(): string {
 export async function placeOrder(input: {
   addressId: string;
   paymentMode: "UPI" | "COD";
+  trialSelections?: Record<string, boolean>; // cartItemId → wants trial
 }): Promise<Result<{ orderId: string }>> {
+  const trialSelections = input.trialSelections ?? {};
   // ── STEP 1: Auth guard (before transaction) ──────────────────────────────
   const user = await getCurrentUser();
   if (!user) return err("UNAUTHENTICATED", "Please sign in to place an order");
@@ -72,10 +79,52 @@ export async function placeOrder(input: {
         const variants = await tx.variant.findMany({
           where: { id: { in: variantIds } },
           include: {
-            product: { select: { id: true, storeId: true, isActive: true } },
+            product: {
+              select: {
+                id: true,
+                storeId: true,
+                isActive: true,
+                isTrialEligible: true,
+              },
+            },
           },
         });
         const variantMap = new Map(variants.map((v) => [v.id, v]));
+
+        // 4a-trial. Effective trial per cart item: eligible AND selected.
+        // Ineligible items are never trial, whatever the client sent.
+        const isTrialByCartItem = new Map<string, boolean>();
+        for (const item of cart.items) {
+          const v = variantMap.get(item.variantId);
+          isTrialByCartItem.set(
+            item.id,
+            !!v && v.product.isTrialEligible && trialSelections[item.id] === true
+          );
+        }
+        const trialCount = Array.from(isTrialByCartItem.values()).filter(
+          Boolean
+        ).length;
+        if (trialCount > getTrialMaxItems()) {
+          throw new Error("TOO_MANY_TRIAL_ITEMS");
+        }
+        const trialTotals = computeTrialTotals(
+          cart.items.flatMap((item) => {
+            const v = variantMap.get(item.variantId);
+            if (!v) return [];
+            return [
+              {
+                pricePaise: v.pricePaise,
+                qty: item.qty,
+                isTrialEligible: v.product.isTrialEligible,
+                isTrialSelected: isTrialByCartItem.get(item.id) === true,
+              },
+            ];
+          }),
+          getTrialDepositPct()
+        );
+        const orderType: "TRIAL" | "NORMAL" = trialTotals.hasAnyTrial
+          ? "TRIAL"
+          : "NORMAL";
 
         // 4b. Inventory decrement with optimistic-lock version
         for (const item of cart.items) {
@@ -120,6 +169,7 @@ export async function placeOrder(input: {
             qty: number;
             unitPricePaise: number;
             lineTotalPaise: number;
+            isTrial: boolean;
           }>
         >();
 
@@ -132,13 +182,14 @@ export async function placeOrder(input: {
             qty: item.qty,
             unitPricePaise: v.pricePaise,
             lineTotalPaise: lineTotal,
+            isTrial: isTrialByCartItem.get(item.id) === true,
           };
           if (!linesByStore.has(storeId)) linesByStore.set(storeId, []);
           linesByStore.get(storeId)!.push(entry);
         }
 
         // 4d. Calculate totals
-        const allLines = ([] as Array<{ variantId: string; qty: number; unitPricePaise: number; lineTotalPaise: number }>).concat(
+        const allLines = ([] as Array<{ variantId: string; qty: number; unitPricePaise: number; lineTotalPaise: number; isTrial: boolean }>).concat(
           ...Array.from(linesByStore.values())
         );
         const itemsTotalPaise = allLines.reduce(
@@ -148,8 +199,9 @@ export async function placeOrder(input: {
         const deliveryFeePaise = 0; // free for MVP
         const discountPaise = 0;
         const taxPaise = 0;
-        const totalPaise =
-          itemsTotalPaise + deliveryFeePaise + taxPaise - discountPaise;
+        // totalPaise = what the customer owes NOW (deposit on trial lines +
+        // full price on non-trial lines). itemsTotalPaise stays the gross.
+        const totalPaise = trialTotals.depositPaise;
 
         // 4e. Determine payment status
         const paymentStatus: "AUTHORIZED" | "INITIATED" =
@@ -159,7 +211,7 @@ export async function placeOrder(input: {
         const order = await tx.order.create({
           data: {
             userId: user.id,
-            type: "NORMAL",
+            type: orderType,
             status: "PAID", // UPI mock = paid; COD also PAID for demo
             deliveryAddressId: input.addressId,
             itemsTotalPaise,
@@ -199,6 +251,7 @@ export async function placeOrder(input: {
               qty: l.qty,
               unitPricePaise: l.unitPricePaise,
               lineTotalPaise: l.lineTotalPaise,
+              isTrial: l.isTrial,
             })),
           });
         }
@@ -216,7 +269,13 @@ export async function placeOrder(input: {
               paymentMode: input.paymentMode,
               paymentStatus,
               totalPaise,
+              depositPaise: totalPaise,
+              pendingLiabilityPaise: trialTotals.pendingLiabilityPaise,
+              grossItemsTotalPaise: itemsTotalPaise,
+              orderType,
+              trialItemCount: trialTotals.trialItemCount,
               storeCount: linesByStore.size,
+              subOrderCount: linesByStore.size,
               subOrderIds,
             },
           },
@@ -256,6 +315,11 @@ export async function placeOrder(input: {
       return err(
         "UNAVAILABLE",
         "An item is no longer sold. Please refresh your cart."
+      );
+    if (msg === "TOO_MANY_TRIAL_ITEMS")
+      return err(
+        "TOO_MANY_TRIAL_ITEMS",
+        `You can only have up to ${getTrialMaxItems()} trial items per cart`
       );
     if (msg === "EMPTY_CART_RACE")
       return err("EMPTY_CART", "Your cart was emptied. Please add items again.");

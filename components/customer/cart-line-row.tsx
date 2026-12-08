@@ -16,8 +16,20 @@ function fmt(paise: number) {
 // ════════════════════════════════════════════════════════════════════════════
 // CartLineRow — Client Component
 // ════════════════════════════════════════════════════════════════════════════
-export default function CartLineRow({ line }: { line: CartLine }) {
+export default function CartLineRow({
+  line,
+  isTrialEligible,
+  isTrialSelected,
+  onTrialToggle,
+}: {
+  line: CartLine;
+  // Optional trial props — when absent the row renders exactly as before.
+  isTrialEligible?: boolean;
+  isTrialSelected?: boolean;
+  onTrialToggle?: (next: boolean) => void;
+}) {
   const [isPending, startTransition] = useTransition();
+  const showTrial = isTrialEligible !== undefined;
 
   const isOutOfStock = line.inStockQty === 0;
   const qtyExceedsStock = line.qty > line.inStockQty && line.inStockQty > 0;
@@ -38,7 +50,7 @@ export default function CartLineRow({ line }: { line: CartLine }) {
 
   return (
     <Card className={isPending ? "opacity-60 transition-opacity" : ""}>
-      <CardContent className="flex gap-3 p-3 sm:gap-4 sm:p-4">
+      <CardContent className="flex flex-wrap gap-3 p-3 sm:gap-4 sm:p-4">
         {/* ── Image placeholder ─────────────────────────────────────────── */}
         <div className="flex h-20 w-20 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-rose-50 to-amber-50 text-3xl">
           👚
@@ -144,6 +156,24 @@ export default function CartLineRow({ line }: { line: CartLine }) {
             Remove
           </button>
         </div>
+
+        {/* ── Trial toggle (only when trial props are provided) ────────── */}
+        {showTrial && (
+          <label className="mt-1 flex w-full items-center gap-2 border-t border-zinc-100 pt-2 text-xs">
+            <input
+              type="checkbox"
+              checked={!!isTrialSelected && !!isTrialEligible}
+              disabled={!isTrialEligible || !onTrialToggle}
+              onChange={(e) => onTrialToggle?.(e.target.checked)}
+              className="accent-rose-600"
+            />
+            <span
+              className={!isTrialEligible ? "text-slate-400" : "text-slate-700"}
+            >
+              Try at home{!isTrialEligible ? " (not eligible)" : ""}
+            </span>
+          </label>
+        )}
       </CardContent>
     </Card>
   );

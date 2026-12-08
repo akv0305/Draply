@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { placeOrder } from "@/app/(customer)/checkout/actions";
@@ -10,6 +10,13 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils/cn";
+import {
+  computeTrialTotals,
+  getTrialDepositPct,
+  getTrialMaxItems,
+} from "@/lib/trial/config";
+
+const TRIAL_STORAGE_KEY = "draply_trial_selections";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type AddressLite = {
@@ -30,10 +37,18 @@ type SummaryLite = {
   storeIds: string[];
 };
 
+type LineLite = {
+  cartItemId: string;
+  pricePaise: number;
+  qty: number;
+  isTrialEligible: boolean;
+};
+
 type Props = {
   addresses: AddressLite[];
   defaultAddressId: string | null;
   summary: SummaryLite;
+  lines: LineLite[];
 };
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -43,7 +58,7 @@ type Props = {
 export default function CheckoutForm({
   addresses,
   defaultAddressId,
-  summary,
+  lines,
 }: Props) {
   const router = useRouter();
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
@@ -51,6 +66,56 @@ export default function CheckoutForm({
   );
   const [paymentMode, setPaymentMode] = useState<"UPI" | "COD">("UPI");
   const [isPending, startTransition] = useTransition();
+
+  // ── Trial selections carried over from the cart via sessionStorage ────────
+  // Missing / corrupt storage => {} => every item non-trial (safe fallback).
+  const [trialSelections, setTrialSelections] = useState<
+    Record<string, boolean>
+  >({});
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(TRIAL_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        setTrialSelections(parsed as Record<string, boolean>);
+      }
+    } catch {
+      setTrialSelections({});
+    }
+  }, []);
+
+  const depositPct = getTrialDepositPct();
+  const maxTrialItems = getTrialMaxItems();
+
+  // Only eligible lines can ever be trial; cap enforced the same way as the
+  // server (the server re-validates and is the source of truth).
+  const effectiveSelections = useMemo(() => {
+    const out: Record<string, boolean> = {};
+    let count = 0;
+    for (const l of lines) {
+      const on =
+        l.isTrialEligible &&
+        trialSelections[l.cartItemId] === true &&
+        count < maxTrialItems;
+      out[l.cartItemId] = on;
+      if (on) count += 1;
+    }
+    return out;
+  }, [lines, trialSelections, maxTrialItems]);
+
+  const totals = useMemo(
+    () =>
+      computeTrialTotals(
+        lines.map((l) => ({
+          pricePaise: l.pricePaise,
+          qty: l.qty,
+          isTrialSelected: effectiveSelections[l.cartItemId] === true,
+          isTrialEligible: l.isTrialEligible,
+        })),
+        depositPct
+      ),
+    [lines, effectiveSelections, depositPct]
+  );
 
   // Empty-addresses guard (page-level branch should prevent this, but kept for safety)
   if (addresses.length === 0) {
@@ -66,10 +131,16 @@ export default function CheckoutForm({
       const result = await placeOrder({
         addressId: selectedAddressId,
         paymentMode,
+        trialSelections: effectiveSelections,
       });
       if (!result.ok) {
         toast.error(result.message);
         return;
+      }
+      try {
+        sessionStorage.removeItem(TRIAL_STORAGE_KEY);
+      } catch {
+        /* ignore */
       }
       toast.success("Order placed successfully!");
       router.push(`/orders/${result.data.orderId}`);
@@ -202,7 +273,17 @@ export default function CheckoutForm({
       </section>
 
       {/* ── Section 3: Place-order button ───────────────────────────────────── */}
-      <div>
+      <div className="space-y-3">
+        {totals.hasAnyTrial && (
+          <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900">
+            You have {totals.trialItemCount} trial item
+            {totals.trialItemCount !== 1 ? "s" : ""}. You&apos;ll pay ₹
+            {(totals.depositPaise / 100).toLocaleString("en-IN")} now as a
+            deposit. Pending ₹
+            {(totals.pendingLiabilityPaise / 100).toLocaleString("en-IN")} will
+            be settled after your 15-minute trial.
+          </div>
+        )}
         <Button
           className="h-12 w-full text-base"
           disabled={!selectedAddressId || isPending}
@@ -210,7 +291,7 @@ export default function CheckoutForm({
         >
           {isPending
             ? "Placing order…"
-            : `Place order · ₹${(summary.subtotalPaise / 100).toLocaleString(
+            : `Place order · ₹${(totals.depositPaise / 100).toLocaleString(
                 "en-IN"
               )}`}
         </Button>

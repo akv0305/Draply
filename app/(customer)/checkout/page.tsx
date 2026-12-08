@@ -85,6 +85,12 @@ export default async function CheckoutPage() {
                 itemCount: summary.itemCount,
                 storeIds: summary.storeIds,
               }}
+              lines={summary.lines.map((l) => ({
+                cartItemId: l.cartItemId,
+                pricePaise: l.pricePaise,
+                qty: l.qty,
+                isTrialEligible: l.isTrialEligible,
+              }))}
             />
           </div>
 

@@ -386,6 +386,7 @@ model OrderItem {
   qty             Int
   unitPricePaise  Int
   lineTotalPaise  Int
+  isTrial         Boolean     @default(false) // true if this line was ordered as try-at-home
   isTrialKept     Boolean?    // null until trial decision; for NORMAL orders stays null
 
   order           Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)

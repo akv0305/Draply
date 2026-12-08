@@ -3,10 +3,9 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getCartSummary } from "@/lib/cart/get-cart-summary";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import CartLineRow from "@/components/customer/cart-line-row";
+import CartClient from "@/components/customer/cart-client";
+import { getTrialDepositPct, getTrialMaxItems } from "@/lib/trial/config";
 import { clearCart } from "@/app/(customer)/cart/actions";
 
 export const dynamic = "force-dynamic";
@@ -16,11 +15,6 @@ export const dynamic = "force-dynamic";
 async function clearCartAction(): Promise<void> {
   "use server";
   await clearCart();
-}
-
-// ── Money formatter ───────────────────────────────────────────────────────────
-function fmt(paise: number) {
-  return "₹" + (paise / 100).toLocaleString("en-IN");
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -70,77 +64,13 @@ export default async function CartPage() {
         </div>
       )}
 
-      {/* ── Main layout: lines (2/3) + summary (1/3) ─────────────────────── */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Cart lines */}
-        <div className="space-y-3 lg:col-span-2">
-          {summary.lines.map((line) => (
-            <CartLineRow key={line.cartItemId} line={line} />
-          ))}
-        </div>
-
-        {/* Order summary — sticky on desktop */}
-        <div className="lg:col-span-1">
-          <Card className="sticky top-20">
-            <CardContent className="space-y-4 p-5">
-              <h2 className="font-semibold text-zinc-900">Order summary</h2>
-              <Separator />
-
-              {/* Subtotal */}
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-zinc-600">
-                  Subtotal ({summary.itemCount}{" "}
-                  {summary.itemCount === 1 ? "item" : "items"})
-                </span>
-                <span className="font-medium">{fmt(summary.subtotalPaise)}</span>
-              </div>
-
-              {/* Savings */}
-              {summary.savingsPaise > 0 && (
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-emerald-600">You save</span>
-                  <span className="font-medium text-emerald-600">
-                    − {fmt(summary.savingsPaise)}
-                  </span>
-                </div>
-              )}
-
-              {/* Delivery */}
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-zinc-600">Delivery</span>
-                <span className="font-medium text-emerald-600">FREE</span>
-              </div>
-
-              <Separator />
-
-              {/* Total */}
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-zinc-900">Total</span>
-                <span className="text-xl font-bold text-zinc-900">
-                  {fmt(summary.subtotalPaise)}
-                </span>
-              </div>
-
-              {/* Proceed to checkout */}
-              <Link href="/checkout" className="block">
-                <Button className="w-full">Proceed to Checkout</Button>
-              </Link>
-
-              {/* Clear cart */}
-              <form action={clearCartAction}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  type="submit"
-                  className="w-full text-zinc-400 hover:text-rose-500"
-                >
-                  Clear cart
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+      {/* ── Lines + trial-aware totals (client: owns toggle state) ───────── */}
+      <CartClient
+        lines={summary.lines}
+        depositPct={getTrialDepositPct()}
+        maxTrialItems={getTrialMaxItems()}
+        clearCartAction={clearCartAction}
+      />
     </div>
   );
 }

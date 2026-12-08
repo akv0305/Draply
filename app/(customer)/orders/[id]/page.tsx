@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { OrderProgressPoller } from "@/components/customer/order-progress-poller";
 import { ReturnRequestButton } from "@/components/customer/return-request-button";
+import { computeTrialTotals, getTrialDepositPct } from "@/lib/trial/config";
 
 export const dynamic = "force-dynamic";
 
@@ -83,6 +84,19 @@ export default async function OrderDetailPage({
   const canRequestReturns = isDelivered && withinReturnWindow;
   const hasItemWithoutReturn = order.items.some((i) => i.returns.length === 0);
 
+  // ── Trial info (read-only; decisions UI comes later) ──────────────────────
+  // Pending liability is computed, not stored, using the current deposit %.
+  const isTrialOrder = order.type === "TRIAL";
+  const pendingLiabilityPaise = computeTrialTotals(
+    order.items.map((i) => ({
+      pricePaise: i.unitPricePaise,
+      qty: i.qty,
+      isTrialSelected: i.isTrial,
+      isTrialEligible: true,
+    })),
+    getTrialDepositPct()
+  ).pendingLiabilityPaise;
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       {/* ── Back link ───────────────────────────────────────────────────────── */}
@@ -113,7 +127,14 @@ export default async function OrderDetailPage({
           {/* ── Order header ──────────────────────────────────────────────── */}
           <div className="flex items-center justify-between">
             <h2 className="font-semibold text-zinc-900">Order summary</h2>
-            <Badge variant="secondary">{order.status}</Badge>
+            <div className="flex items-center gap-2">
+              {isTrialOrder && (
+                <span className="rounded-full border border-indigo-200 bg-indigo-100 px-2 py-0.5 text-xs text-indigo-800">
+                  TRIAL
+                </span>
+              )}
+              <Badge variant="secondary">{order.status}</Badge>
+            </div>
           </div>
           <Separator />
 
@@ -127,6 +148,11 @@ export default async function OrderDetailPage({
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">
                     {item.variant.product.title}
+                    {item.isTrial && (
+                      <span className="ml-2 rounded bg-indigo-50 px-1.5 py-0.5 text-xs font-normal text-indigo-700">
+                        Trial
+                      </span>
+                    )}
                   </p>
                   <p className="text-xs text-zinc-500">
                     {item.variant.size} · {item.variant.color} · Qty {item.qty}
@@ -158,6 +184,12 @@ export default async function OrderDetailPage({
                   : "Return window has closed (7 days from delivery)."}
               </p>
             )}
+            {isDelivered && isTrialOrder && (
+              <p className="pt-1 text-xs text-muted-foreground">
+                Trial decisions UI coming soon — Keep / Return buttons will
+                appear here.
+              </p>
+            )}
           </div>
 
           <Separator />
@@ -173,9 +205,15 @@ export default async function OrderDetailPage({
               <span className="text-emerald-600">FREE</span>
             </div>
             <div className="flex justify-between pt-1 text-base font-semibold">
-              <span>Total paid</span>
+              <span>{isTrialOrder ? "Deposit paid" : "Total paid"}</span>
               <span>{fmt(order.totalPaise)}</span>
             </div>
+            {isTrialOrder && (
+              <p className="text-xs text-muted-foreground">
+                Deposit paid: {fmt(order.totalPaise)}. Pending liability (to be
+                settled after trial decisions): {fmt(pendingLiabilityPaise)}.
+              </p>
+            )}
             <div className="flex justify-between pt-1 text-xs text-zinc-500">
               <span>Payment</span>
               <span>
