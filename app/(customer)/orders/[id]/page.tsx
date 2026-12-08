@@ -7,12 +7,29 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { OrderProgressPoller } from "@/components/customer/order-progress-poller";
+import { ReturnRequestButton } from "@/components/customer/return-request-button";
 
 export const dynamic = "force-dynamic";
 
 // ── Money formatter ───────────────────────────────────────────────────────────
 function fmt(paise: number) {
   return "₹" + (paise / 100).toLocaleString("en-IN");
+}
+
+// ── Return status → badge colour ──────────────────────────────────────────────
+function returnStatusColor(s: string): string {
+  if (s === "REQUESTED") return "bg-amber-100 text-amber-800 border-amber-200";
+  if (
+    s === "APPROVED" ||
+    s === "QC_PASSED" ||
+    s === "REFUND_INITIATED" ||
+    s === "REFUND_COMPLETED" ||
+    s === "CLOSED"
+  )
+    return "bg-green-100 text-green-800 border-green-200";
+  if (s === "REJECTED" || s === "QC_FAILED")
+    return "bg-red-100 text-red-800 border-red-200";
+  return "bg-slate-100 text-slate-700 border-slate-200";
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -37,6 +54,11 @@ export default async function OrderDetailPage({
               product: { select: { title: true } },
             },
           },
+          returns: {
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { id: true, status: true, reason: true, createdAt: true },
+          },
         },
       },
       subOrders: {
@@ -53,6 +75,13 @@ export default async function OrderDetailPage({
     order.status === "DELIVERED" ||
     order.status === "CANCELLED" ||
     order.status === "FAILED";
+
+  // ── Returns eligibility (7-day window from placedAt) ──────────────────────
+  const isDelivered = order.status === "DELIVERED";
+  const ageMs = Date.now() - new Date(order.placedAt).getTime();
+  const withinReturnWindow = ageMs < 7 * 24 * 60 * 60 * 1000;
+  const canRequestReturns = isDelivered && withinReturnWindow;
+  const hasItemWithoutReturn = order.items.some((i) => i.returns.length === 0);
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
@@ -102,10 +131,33 @@ export default async function OrderDetailPage({
                   <p className="text-xs text-zinc-500">
                     {item.variant.size} · {item.variant.color} · Qty {item.qty}
                   </p>
+                  {item.returns.length > 0 ? (
+                    <span
+                      className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-xs ${returnStatusColor(
+                        item.returns[0]!.status
+                      )}`}
+                    >
+                      Return: {item.returns[0]!.status}
+                    </span>
+                  ) : canRequestReturns ? (
+                    <div className="mt-2">
+                      <ReturnRequestButton
+                        orderItemId={item.id}
+                        productTitle={item.variant.product.title}
+                      />
+                    </div>
+                  ) : null}
                 </div>
                 <span className="font-medium">{fmt(item.lineTotalPaise)}</span>
               </div>
             ))}
+            {isDelivered && hasItemWithoutReturn && (
+              <p className="pt-1 text-xs text-muted-foreground">
+                {canRequestReturns
+                  ? "Return window: 7 days from delivery. Submit any issues now."
+                  : "Return window has closed (7 days from delivery)."}
+              </p>
+            )}
           </div>
 
           <Separator />
