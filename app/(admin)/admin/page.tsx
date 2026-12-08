@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { prisma } from "@/lib/db/prisma";
@@ -207,8 +208,13 @@ export default async function AdminDashboardPage() {
                   {recentOrders.map((o) => (
                     <tr key={o.id} className="hover:bg-muted/20 transition-colors">
                       {/* Order ID */}
-                      <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">
-                        {o.id.slice(0, 8)}…
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <Link
+                          href={`/admin/orders/${o.id}`}
+                          className="font-mono text-xs text-rose-600 hover:underline"
+                        >
+                          {o.id.slice(0, 8)}…
+                        </Link>
                       </td>
 
                       {/* Customer */}

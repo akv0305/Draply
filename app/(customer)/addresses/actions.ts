@@ -3,13 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { getPincodeCoords } from "@/lib/addresses/pincode-coords";
 
 type Fail = { ok: false; code: string; message: string };
-
-// Address.lat / Address.lng are required Float columns, but the form does not
-// collect coordinates yet. Fall back to the Hyderabad city centre.
-const DEFAULT_LAT = 17.385;
-const DEFAULT_LNG = 78.4867;
 
 // ════════════════════════════════════════════════════════════════════════════
 // 1. CREATE address
@@ -43,6 +39,10 @@ export async function createAddress(input: {
     };
   }
 
+  // Address.lat / Address.lng are required; derive from pincode (falls back to
+  // Hyderabad GPO centre when the pincode is not in the lookup table).
+  const coords = getPincodeCoords(pincode);
+
   try {
     const created = await prisma.$transaction(async (tx) => {
       const existingCount = await tx.address.count({
@@ -67,8 +67,8 @@ export async function createAddress(input: {
           pincode,
           state,
           country: "India",
-          lat: DEFAULT_LAT,
-          lng: DEFAULT_LNG,
+          lat: coords.lat,
+          lng: coords.lng,
           isDefault: makeDefault,
         },
       });
