@@ -59,6 +59,14 @@ export default async function CheckoutPage() {
         <div className="grid gap-6 lg:grid-cols-3">
           {/* LEFT: address picker + payment radios + place-order */}
           <div className="lg:col-span-2">
+            <div className="mb-2 flex justify-end">
+              <Link
+                href="/addresses"
+                className="text-xs text-rose-600 hover:underline"
+              >
+                Manage addresses →
+              </Link>
+            </div>
             <CheckoutForm
               addresses={addresses.map((a) => ({
                 id: a.id,
