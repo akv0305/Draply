@@ -27,6 +27,20 @@ export function getTrialMaxItems(): number {
   return n;
 }
 
+// NOTE: general returns config (not trial-specific). This file may be
+// relocated in Phase 2B.
+/**
+ * Number of days after order completion during which a return can be
+ * requested. Reads NEXT_PUBLIC_RETURN_WINDOW_DAYS; falls back to 7 if missing,
+ * non-numeric or outside 0-365.
+ */
+export function getReturnWindowDays(): number {
+  const raw = process.env.NEXT_PUBLIC_RETURN_WINDOW_DAYS;
+  const n = raw ? parseInt(raw, 10) : NaN;
+  if (!Number.isFinite(n) || n < 0 || n > 365) return 7;
+  return n;
+}
+
 /** One cart/order line as seen by the trial-math helper. */
 export type TrialLineInput = {
   pricePaise: number;

@@ -8,7 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { OrderProgressPoller } from "@/components/customer/order-progress-poller";
 import { ReturnRequestButton } from "@/components/customer/return-request-button";
-import { computeTrialTotals, getTrialDepositPct } from "@/lib/trial/config";
+import {
+  computeTrialTotals,
+  getReturnWindowDays,
+  getTrialDepositPct,
+} from "@/lib/trial/config";
 import { TrialDecisions } from "@/components/customer/trial-decisions";
 
 export const dynamic = "force-dynamic";
@@ -83,12 +87,25 @@ export default async function OrderDetailPage({
     order.status === "CANCELLED" ||
     order.status === "FAILED";
 
-  // ── Returns eligibility (7-day window from placedAt) ──────────────────────
+  // ── Returns eligibility ───────────────────────────────────────────────────
+  // An order is "closed" once completedAt is set (non-trial: at delivery;
+  // trial: after settlement). The window runs from completedAt; legacy orders
+  // with a null completedAt fall back to placedAt.
   const isDelivered = order.status === "DELIVERED";
-  const ageMs = Date.now() - new Date(order.placedAt).getTime();
-  const withinReturnWindow = ageMs < 7 * 24 * 60 * 60 * 1000;
-  const canRequestReturns = isDelivered && withinReturnWindow;
-  const hasItemWithoutReturn = order.items.some((i) => i.returns.length === 0);
+  const windowDays = getReturnWindowDays();
+  const isOrderClosed = Boolean(order.completedAt);
+  const referenceDate = order.completedAt ?? order.placedAt;
+  const ageMs = Date.now() - new Date(referenceDate).getTime();
+  const withinReturnWindow = ageMs < windowDays * 24 * 60 * 60 * 1000;
+  // Legacy: DELIVERED non-trial orders from before completedAt was set at
+  // delivery are still treated as closed (placedAt fallback above).
+  const isLegacyClosed =
+    !order.completedAt && isDelivered && order.type !== "TRIAL";
+  const canRequestReturnsOnOrder =
+    (isOrderClosed || isLegacyClosed) && withinReturnWindow;
+  const hasReturnableItems = order.items.some(
+    (i) => !i.isTrial && i.returns.length === 0
+  );
 
   // ── Trial info (read-only; decisions UI comes later) ──────────────────────
   // Pending liability is computed, not stored, using the current deposit %.
@@ -211,7 +228,7 @@ export default async function OrderDetailPage({
                     >
                       Return: {item.returns[0]!.status}
                     </span>
-                  ) : canRequestReturns ? (
+                  ) : canRequestReturnsOnOrder && !item.isTrial ? (
                     <div className="mt-2">
                       <ReturnRequestButton
                         orderItemId={item.id}
@@ -223,11 +240,11 @@ export default async function OrderDetailPage({
                 <span className="font-medium">{fmt(item.lineTotalPaise)}</span>
               </div>
             ))}
-            {isDelivered && hasItemWithoutReturn && (
+            {(isOrderClosed || isLegacyClosed) && hasReturnableItems && (
               <p className="pt-1 text-xs text-muted-foreground">
-                {canRequestReturns
-                  ? "Return window: 7 days from delivery. Submit any issues now."
-                  : "Return window has closed (7 days from delivery)."}
+                {canRequestReturnsOnOrder
+                  ? `Return window: ${windowDays} days from order completion. Submit any issues now.`
+                  : `Return window has closed (${windowDays} days from order completion).`}
               </p>
             )}
           </div>
@@ -257,54 +274,90 @@ export default async function OrderDetailPage({
 
           {/* ── Totals ────────────────────────────────────────────────────── */}
           <div className="space-y-1.5 text-sm">
-            <div className="flex justify-between">
-              <span className="text-zinc-600">Items total</span>
-              <span>{fmt(order.itemsTotalPaise)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-zinc-600">Delivery</span>
-              <span className="text-emerald-600">FREE</span>
-            </div>
-            <div className="flex justify-between pt-1 text-base font-semibold">
-              <span>{isTrialOrder ? "Deposit paid" : "Total paid"}</span>
-              <span>{fmt(order.totalPaise)}</span>
-            </div>
-            {isTrialOrder && (
-              <p className="text-xs text-muted-foreground">
-                Deposit paid: {fmt(order.totalPaise)}. Pending liability (to be
-                settled after trial decisions): {fmt(pendingLiabilityPaise)}.
-              </p>
-            )}
-            {isTrialOrder && isAlreadyConfirmed && (
-              <div className="space-y-1 rounded border border-zinc-100 p-3">
+            {isTrialOrder && isOrderClosed && isAlreadyConfirmed ? (
+              // ── Trial, settled: clean final summary ─────────────────────
+              <div className="space-y-1.5">
                 <h3 className="text-sm font-semibold text-zinc-900">
-                  Full order recap
+                  Order summary
                 </h3>
-                <div className="flex justify-between text-xs">
+                <div className="flex justify-between">
                   <span className="text-zinc-600">Gross items total</span>
                   <span>{fmt(order.itemsTotalPaise)}</span>
                 </div>
-                <div className="flex justify-between text-xs">
+                <div className="flex justify-between">
                   <span className="text-zinc-600">Deposit paid at checkout</span>
                   <span>{fmt(order.totalPaise)}</span>
                 </div>
-                <div className="flex justify-between text-xs">
+                <div className="flex justify-between">
                   <span className="text-zinc-600">Trial settlement</span>
                   <span>
                     {fmt(Math.abs(settlementPaise))} (
                     {settlementType === "COLLECT"
-                      ? "to collect"
+                      ? "collected"
                       : settlementType === "REFUND"
-                      ? "refund due"
+                      ? "refunded"
                       : "none"}
                     )
                   </span>
                 </div>
-                <div className="flex justify-between text-xs font-semibold">
-                  <span>Net total paid (if settled)</span>
+                <Separator />
+                <div className="flex justify-between text-base font-bold">
+                  <span>Total paid (final)</span>
                   <span>{fmt(netPaidPaise)}</span>
                 </div>
               </div>
+            ) : (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-zinc-600">Items total</span>
+                  <span>{fmt(order.itemsTotalPaise)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-zinc-600">Delivery</span>
+                  <span className="text-emerald-600">FREE</span>
+                </div>
+                <div className="flex justify-between pt-1 text-base font-semibold">
+                  <span>{isTrialOrder ? "Deposit paid" : "Total paid"}</span>
+                  <span>{fmt(order.totalPaise)}</span>
+                </div>
+                {isTrialOrder && !isAlreadyConfirmed && (
+                  <p className="text-xs text-muted-foreground">
+                    Deposit paid: {fmt(order.totalPaise)}. Pending liability (to
+                    be settled after trial decisions):{" "}
+                    {fmt(pendingLiabilityPaise)}.
+                  </p>
+                )}
+                {isTrialOrder && isAlreadyConfirmed && (
+                  // ── Trial, decisions confirmed, settlement pending ──────
+                  <div className="space-y-1 rounded border border-zinc-100 p-3">
+                    <h3 className="text-sm font-semibold text-zinc-900">
+                      Settlement pending
+                    </h3>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-zinc-600">Gross items total</span>
+                      <span>{fmt(order.itemsTotalPaise)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-zinc-600">
+                        Deposit paid at checkout
+                      </span>
+                      <span>{fmt(order.totalPaise)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-zinc-600">Trial settlement</span>
+                      <span>
+                        {fmt(Math.abs(settlementPaise))} (
+                        {settlementType === "COLLECT"
+                          ? "to collect"
+                          : settlementType === "REFUND"
+                          ? "refund due"
+                          : "none"}
+                        )
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
             <div className="flex justify-between pt-1 text-xs text-zinc-500">
               <span>Payment</span>

@@ -44,15 +44,21 @@ export async function tickOrderProgress(
 
         // Sync parent order if all sub-orders are DELIVERED but order isn't yet
         if (allDeliveredNow && order.status !== "DELIVERED") {
+          // Non-trial orders are "closed" at delivery; trial orders stay open
+          // until closeTrialSettlement sets completedAt.
+          const setCompletedAt = order.type !== "TRIAL";
           await tx.order.update({
             where: { id: order.id },
-            data: { status: "DELIVERED" as OrderStatus },
+            data: {
+              status: "DELIVERED" as OrderStatus,
+              ...(setCompletedAt ? { completedAt: new Date() } : {}),
+            },
           });
           await tx.orderEvent.create({
             data: {
               orderId: order.id,
               type: "ORDER_DELIVERED",
-              payload: { orderId: order.id },
+              payload: { orderId: order.id, completedAtSet: setCompletedAt },
             },
           });
         }
@@ -92,15 +98,19 @@ export async function tickOrderProgress(
       const allDeliveredAfter = newStatuses.every((s) => s === "DELIVERED");
 
       if (allDeliveredAfter && order.status !== "DELIVERED") {
+        const setCompletedAt = order.type !== "TRIAL";
         await tx.order.update({
           where: { id: order.id },
-          data: { status: "DELIVERED" as OrderStatus },
+          data: {
+            status: "DELIVERED" as OrderStatus,
+            ...(setCompletedAt ? { completedAt: new Date() } : {}),
+          },
         });
         await tx.orderEvent.create({
           data: {
             orderId: order.id,
             type: "ORDER_DELIVERED",
-            payload: { orderId: order.id },
+            payload: { orderId: order.id, completedAtSet: setCompletedAt },
           },
         });
       }

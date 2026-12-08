@@ -4,21 +4,25 @@ import { revalidatePath } from "next/cache";
 import { ReturnReason } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { getReturnWindowDays } from "@/lib/trial/config";
 
 type Fail = { ok: false; code: string; message: string };
-
-const RETURN_WINDOW_DAYS = 7;
 
 const ERROR_MAP: Record<string, { code: string; message: string }> = {
   NOT_FOUND: { code: "NOT_FOUND", message: "Order item not found" },
   NOT_OWNER: { code: "NOT_OWNER", message: "This item isn't on your order" },
-  ORDER_NOT_DELIVERED: {
-    code: "ORDER_NOT_DELIVERED",
-    message: "Returns can only be requested for delivered orders",
+  ORDER_NOT_CLOSED: {
+    code: "ORDER_NOT_CLOSED",
+    message: "Returns can only be requested for closed orders",
+  },
+  TRIAL_ITEM_NOT_RETURNABLE: {
+    code: "TRIAL_ITEM_NOT_RETURNABLE",
+    message: "Trial items can't be returned here. Use trial decisions.",
   },
   RETURN_WINDOW_EXPIRED: {
     code: "RETURN_WINDOW_EXPIRED",
-    message: "The 7-day return window has passed",
+    // Interpolated at module load; the value is read from the env var.
+    message: `The ${getReturnWindowDays()}-day return window has passed`,
   },
   DUPLICATE_RETURN: {
     code: "DUPLICATE_RETURN",
@@ -28,7 +32,8 @@ const ERROR_MAP: Record<string, { code: string; message: string }> = {
 
 // ════════════════════════════════════════════════════════════════════════════
 // requestReturn — customer requests a return for one order item.
-// Only DELIVERED orders, within 7 days of placedAt, one active return per item.
+// Only closed orders (DELIVERED/COMPLETED), non-trial items, within the
+// configured window of completedAt (placedAt fallback), one active return/item.
 // ════════════════════════════════════════════════════════════════════════════
 export async function requestReturn(input: {
   orderItemId: string;
@@ -59,19 +64,32 @@ export async function requestReturn(input: {
         where: { id: input.orderItemId },
         include: {
           order: {
-            select: { id: true, userId: true, status: true, placedAt: true },
+            select: {
+              id: true,
+              userId: true,
+              status: true,
+              placedAt: true,
+              completedAt: true,
+              type: true,
+            },
           },
         },
       });
       if (!item) throw new Error("NOT_FOUND");
       if (item.order.userId !== user.id) throw new Error("NOT_OWNER");
-      if (item.order.status !== "DELIVERED")
-        throw new Error("ORDER_NOT_DELIVERED");
+      if (!["DELIVERED", "COMPLETED"].includes(item.order.status))
+        throw new Error("ORDER_NOT_CLOSED");
 
+      // Trial items are governed by trial decisions, never by this flow.
+      if (item.isTrial) throw new Error("TRIAL_ITEM_NOT_RETURNABLE");
+
+      // Window runs from completedAt; legacy orders (null) fall back to placedAt.
+      const windowDays = getReturnWindowDays();
+      const referenceDate = item.order.completedAt ?? item.order.placedAt;
       const ageDays =
-        (Date.now() - new Date(item.order.placedAt).getTime()) /
+        (Date.now() - new Date(referenceDate).getTime()) /
         (1000 * 60 * 60 * 24);
-      if (ageDays > RETURN_WINDOW_DAYS) throw new Error("RETURN_WINDOW_EXPIRED");
+      if (ageDays > windowDays) throw new Error("RETURN_WINDOW_EXPIRED");
 
       // Dedupe: no new return while one is active (REJECTED is the only
       // terminal-reject status in ReturnStatus; there is no CANCELLED value).
