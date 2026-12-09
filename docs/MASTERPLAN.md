@@ -38,6 +38,7 @@ Next: **Phase 2A Housekeeping** (this prompt), then **Phase 2B** (real integrati
 | `NEXT_PUBLIC_TRIAL_DEPOSIT_PCT` | Deposit % at checkout for trial items | 10 |
 | `NEXT_PUBLIC_TRIAL_MAX_ITEMS` | Max trial items per cart | 5 |
 | `NEXT_PUBLIC_RETURN_WINDOW_DAYS` | Days after completion to request return | 7 |
+| `NEXT_PUBLIC_RIDER_MAX_RADIUS_KM` | Max store→rider distance for auto-assignment | 5 |
 
 ## Core business model (locked decisions)
 
@@ -105,6 +106,16 @@ PLACED → PAID → STORE_NOTIFIED → ACCEPTED → PACKED → PICKED_UP → DEL
 - Rider verifies item is the same one, intact.
 - Only then is the return accepted.
 - Currently represented as a label only; no rider app or Supabase Storage yet.
+
+### Rider assignment (locked in Phase 2B.2b)
+
+- Rejections live in a separate `RejectedAssignment` table (additive; unique per sub-order + rider).
+- Trigger: merchant Accept and the auto-simulator's ACCEPTED transition. The simulator also retries on ACCEPTED → PACKED for any sub-order still without an Assignment.
+- Reject is allowed until the sub-order is picked up (`assignment.pickedAt IS NULL`, sub-order status ACCEPTED or PACKED).
+- Candidate pool: AVAILABLE + ASSIGNED riders with known coordinates within `NEXT_PUBLIC_RIDER_MAX_RADIUS_KM` of the store (default 5 km), excluding riders who already rejected that sub-order.
+- Tiebreak: fewest active assignments (`deliveredAt IS NULL`), then nearest, then `riderId` ascending (deterministic).
+- Assignment failure never blocks the merchant's Accept or the simulator; it is recorded as a `RIDER_ASSIGNMENT_FAILED` event.
+- Events: `RIDER_AUTO_ASSIGNED`, `RIDER_ASSIGNMENT_FAILED`, `RIDER_REJECTED`, `RIDER_REASSIGNED`, `RIDER_REASSIGNMENT_FAILED`.
 
 ## Architecture rules
 

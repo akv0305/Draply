@@ -2,6 +2,28 @@
 
 > **Convention:** Every prompt appends a new entry here with: date, commit hash, credits used, files touched, schema changes, deviations, test outcome. Newest at top.
 
+## Phase 2B.2b — Rider auto-assignment + reject (cb8b608)
+
+**Date:** 2026-12-09
+**Credits used:** TBD (not visible at report time; fill in from the GenCode usage panel)
+**Schema changes:** + `RejectedAssignment` model (`@@unique([subOrderId, riderId])`, `@@index([subOrderId])`) with back-relations `SubOrder.rejectedAssignments` and `Rider.rejectedAssignments`. Additive; pushed via session-mode pooler.
+- Added RejectedAssignment model (additive, schema push via session pooler).
+- Haversine geo helper + env NEXT_PUBLIC_RIDER_MAX_RADIUS_KM (default 5 km).
+- autoAssignRiderForSubOrder helper: candidate = AVAILABLE/ASSIGNED riders within radius, sorted by active assignment count then distance.
+- Wired into merchant acceptSubOrder and auto-simulator tickOrderProgress.
+- Rider reject flow with automatic re-assignment, excluding prior rejecters via RejectedAssignment.
+- OrderEvent types added: RIDER_AUTO_ASSIGNED, RIDER_ASSIGNMENT_FAILED, RIDER_REJECTED, RIDER_REASSIGNED, RIDER_REASSIGNMENT_FAILED.
+**Files:** /prisma/schema.prisma, /lib/geo/haversine.ts, /lib/assignment/auto-assign.ts, /app/(merchant)/actions.ts, /app/(customer)/orders/actions.ts, /app/(rider)/actions.ts, /app/(rider)/rider/page.tsx, /components/rider/reject-assignment-button.tsx
+**Deviations:**
+- Used explicit `git add` of paths instead of `git add -A` (MASTERPLAN rule); the stale `.env.local.example` state no longer applies, but the rule stands.
+- Rider dashboard "Active" group now includes `ACCEPTED` sub-orders (previously PACKED/PICKED_UP only), because assignment happens at Accept and the rider must be able to decline before packing.
+- Helper also exports `recordAutoAssignEvent` so merchant, simulator and reject paths write identical events; the helper itself still writes no events. A rider-reject re-assignment event carries `trigger: "RIDER_REJECT"`.
+- Assignment failure in the merchant and simulator paths is wrapped in try/catch so it can never roll back the ACCEPTED transition.
+- Simulator fallback: on ACCEPTED → PACKED, any sub-order without an Assignment retries auto-assign (covers orders accepted when no rider was in range).
+- `SubOrder.riderId` (separate legacy field) is not written; all assignment goes through `Assignment` as specified.
+- Rider reject returns `error` codes; human messages are mapped in the client component.
+**Test outcome:** pending user testing
+
 ## Phase 2B — Prompt 1
 
 **Date:** 2026-12-09

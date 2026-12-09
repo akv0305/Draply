@@ -14,7 +14,9 @@ Status legend: ⚪ not started · 🔵 in progress · ✅ done · 🟡 blocked
 
 ### Rider domain
 - 🔵 Rider app skeleton — read-only dashboard shipped; actions + photo verification pending
-- ⚪ Rider assignment flow — auto-assign nearest rider on pickup-ready
+- ✅ Rider auto-assignment on merchant accept (geo + round-robin) — Phase 2B.2b
+- ✅ Rider reject with auto re-assignment — Phase 2B.2b
+- ⚪ Rider reassignment timeout / broadcast / Supabase Realtime — deferred (out of scope in 2B.2b)
 - ⚪ Rider photo verification — upload photo at delivery and at return pickup, Supabase Storage
 - ⚪ Rider settlement confirmation — replaces customer-side "Confirm settlement (rider stub)" button
 

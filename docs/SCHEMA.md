@@ -82,3 +82,16 @@ All `*Paise` fields are `Int` in Postgres. Use `lib/utils/money.ts` helpers:
 `PrismaClient` is initialised with `PrismaPg` adapter (see `lib/db/prisma.ts`).
 `DATABASE_URL` (transaction-mode pooler, port 6543) is used at runtime.
 `DIRECT_URL` (session-mode pooler, port 5432) is used for `prisma db push` / migrations.
+
+## Schema evolution since Phase 1
+
+The detailed sections above reflect the Phase 1 schema. Fields and models added later, which may not yet be reflected above:
+
+- `OrderItem.isTrial Boolean @default(false)` (Phase 2A #6)
+- `Order.type OrderType @default(NORMAL)` (Phase 2A #6)
+- `Order.completedAt DateTime?` (Phase 2A #8)
+- `Trial.closedAt DateTime?` (Phase 2A #7)
+- `TrialItem.orderItemId String` + FK to `OrderItem` + index (Phase 2A #7)
+- `RejectedAssignment` model (Phase 2B.2b): `id`, `subOrderId`, `riderId`, `reason?`, `rejectedAt`, `@@unique([subOrderId, riderId])`, `@@index([subOrderId])`
+
+Full authoritative schema lives in /prisma/schema.prisma — this doc is a quick reference only.
