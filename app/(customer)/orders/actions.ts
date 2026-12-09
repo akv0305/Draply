@@ -3,6 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { type SubOrderStatus, type OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
+import {
+  autoAssignRiderForSubOrder,
+  recordAutoAssignEvent,
+} from "@/lib/assignment/auto-assign";
 
 // ── SubOrder progression map ──────────────────────────────────────────────────
 // Only PENDING, ACCEPTED, PACKED, PICKED_UP have a next state.
@@ -26,7 +30,9 @@ export async function tickOrderProgress(
       // 1. Fetch order with sub-orders
       const order = await tx.order.findUnique({
         where: { id: orderId },
-        include: { subOrders: true },
+        include: {
+          subOrders: { include: { assignment: { select: { id: true } } } },
+        },
       });
 
       if (!order) throw new Error("ORDER_NOT_FOUND");
@@ -87,6 +93,23 @@ export async function tickOrderProgress(
             payload: { subOrderId: so.id, from, to },
           },
         });
+
+        // Auto-assign a rider when the sub-order becomes ACCEPTED. Fallback:
+        // on ACCEPTED → PACKED, retry for any sub-order still lacking an
+        // Assignment. Never blocks the state transition.
+        if (to === "ACCEPTED" || (from === "ACCEPTED" && !so.assignment)) {
+          try {
+            const assignResult = await autoAssignRiderForSubOrder(tx, so.id);
+            await recordAutoAssignEvent(
+              tx,
+              order.id,
+              assignResult,
+              "AUTO_SIMULATOR"
+            );
+          } catch (assignErr) {
+            console.error("[AUTO_ASSIGN_ERROR]", assignErr);
+          }
+        }
       }
 
       // 5. Re-check: are ALL sub-orders now DELIVERED?
@@ -125,6 +148,7 @@ export async function tickOrderProgress(
     revalidatePath(`/orders/${orderId}`);
     revalidatePath("/orders");
     revalidatePath("/merchant");
+    revalidatePath("/rider");
     revalidatePath("/admin");
 
     return { ok: true, advanced: result.advanced, allDelivered: result.allDelivered };

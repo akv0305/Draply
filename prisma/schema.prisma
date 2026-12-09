@@ -418,6 +418,7 @@ model SubOrder {
   rider         Rider?          @relation(fields: [riderId], references: [id])
   items         OrderItem[]
   assignment    Assignment?
+  rejectedAssignments RejectedAssignment[]
 
   @@index([orderId])
   @@index([storeId])
@@ -471,6 +472,7 @@ model Rider {
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   subOrders    SubOrder[]
   assignments  Assignment[]
+  rejectedAssignments RejectedAssignment[]
 }
 
 model Assignment {
@@ -543,4 +545,16 @@ model OrderEvent {
   @@index([orderId])
   @@index([type])
   @@index([createdAt])
+}
+
+model RejectedAssignment {
+  id          String   @id @default(cuid())
+  subOrderId  String
+  riderId     String
+  reason      String?
+  rejectedAt  DateTime @default(now())
+  subOrder    SubOrder @relation(fields: [subOrderId], references: [id], onDelete: Cascade)
+  rider       Rider    @relation(fields: [riderId], references: [id], onDelete: Cascade)
+  @@unique([subOrderId, riderId])
+  @@index([subOrderId])
 }

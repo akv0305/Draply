@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 import { type SubOrderStatus, type OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import {
+  autoAssignRiderForSubOrder,
+  recordAutoAssignEvent,
+} from "@/lib/assignment/auto-assign";
 
 // ── Return type shared across all three exported actions ──────────────────────
 type ActionResult =
@@ -91,6 +95,27 @@ async function transitionSubOrder(
           },
         });
 
+        // 2e-assign. On Accept, auto-assign a rider. A failed assignment must
+        // never fail the merchant action, so errors here are swallowed and
+        // logged; the sub-order stays ACCEPTED either way.
+        if (nextStatus === "ACCEPTED") {
+          try {
+            const assignResult = await autoAssignRiderForSubOrder(
+              tx,
+              subOrderId
+            );
+            await recordAutoAssignEvent(
+              tx,
+              so.orderId,
+              assignResult,
+              "MERCHANT_ACCEPT",
+              user.id
+            );
+          } catch (assignErr) {
+            console.error("[AUTO_ASSIGN_ERROR]", assignErr);
+          }
+        }
+
         // 2f. Safety check: are ALL sub-orders of the parent order DELIVERED?
         //     (This can't normally happen from a merchant PICKED_UP action in
         //     the current flow, but mirrors tickOrderProgress semantics.)
@@ -135,6 +160,7 @@ async function transitionSubOrder(
     // ── 3. Revalidate affected paths ─────────────────────────────────────────
     revalidatePath(`/merchant/orders/${subOrderId}`);
     revalidatePath("/merchant");
+    revalidatePath("/rider");
     revalidatePath("/orders");
     revalidatePath(`/orders/${orderId}`);
 

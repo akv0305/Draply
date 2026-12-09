@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { prisma } from "@/lib/db/prisma";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { RejectAssignmentButton } from "@/components/rider/reject-assignment-button";
 
 export const dynamic = "force-dynamic";
 
@@ -74,12 +75,15 @@ export default async function RiderDashboardPage() {
   });
 
   // Group by sub-order status.
+  // ACCEPTED is included: riders are auto-assigned when the merchant accepts,
+  // so they must see (and be able to decline) the order before it is packed.
+  const ACTIVE_STATUSES = ["ACCEPTED", "PACKED", "PICKED_UP"];
   const active = assignments.filter((a) =>
-    ["PACKED", "PICKED_UP"].includes(a.subOrder.status)
+    ACTIVE_STATUSES.includes(a.subOrder.status)
   );
   const delivered = assignments.filter((a) => a.subOrder.status === "DELIVERED");
   const other = assignments.filter(
-    (a) => !["PACKED", "PICKED_UP", "DELIVERED"].includes(a.subOrder.status)
+    (a) => ![...ACTIVE_STATUSES, "DELIVERED"].includes(a.subOrder.status)
   );
 
   const otherCounts = other.reduce<Record<string, number>>((acc, a) => {
@@ -167,6 +171,16 @@ export default async function RiderDashboardPage() {
                       Drop OTP: {so.dropOtp ?? "—"}
                     </p>
                   )}
+
+                  {a.pickedAt === null &&
+                    ["ACCEPTED", "PACKED"].includes(so.status) && (
+                      <div className="pt-1">
+                        <RejectAssignmentButton
+                          assignmentId={a.id}
+                          subOrderShortId={so.id.slice(0, 8)}
+                        />
+                      </div>
+                    )}
                 </CardContent>
               </Card>
             );
