@@ -5,6 +5,9 @@ import { prisma } from "@/lib/db/prisma";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { RejectAssignmentButton } from "@/components/rider/reject-assignment-button";
+import { AcceptAssignmentButton } from "@/components/rider/accept-assignment-button";
+import { PickupOtpForm } from "@/components/rider/pickup-otp-form";
+import { DeliveryOtpForm } from "@/components/rider/delivery-otp-form";
 
 export const dynamic = "force-dynamic";
 
@@ -15,17 +18,10 @@ const fmt = (p: number) =>
     maximumFractionDigits: 2,
   })}`;
 
-function subOrderStatusColor(s: string): string {
-  if (s === "PACKED") return "bg-amber-100 text-amber-800 border-amber-200";
-  if (s === "PICKED_UP") return "bg-blue-100 text-blue-800 border-blue-200";
-  if (s === "DELIVERED") return "bg-green-100 text-green-800 border-green-200";
-  if (s === "CANCELLED" || s === "REJECTED")
-    return "bg-red-100 text-red-800 border-red-200";
-  return "bg-slate-100 text-slate-700 border-slate-200";
-}
-
 // ════════════════════════════════════════════════════════════════════════════
-// Rider dashboard — read-only. Server Component.
+// Rider dashboard — state-driven. Server Component.
+// NOTE: pickup / drop OTPs are never selected or rendered here. The merchant
+// shows the pickup OTP, the customer shows the drop OTP; the rider types them.
 // ════════════════════════════════════════════════════════════════════════════
 export default async function RiderDashboardPage() {
   const user = await getCurrentUser();
@@ -54,17 +50,26 @@ export default async function RiderDashboardPage() {
     take: 20,
     include: {
       subOrder: {
-        include: {
-          store: { select: { name: true, city: true, pincode: true } },
+        select: {
+          id: true,
+          status: true,
+          store: {
+            select: { name: true, addressLine: true, city: true, pincode: true },
+          },
           order: {
             select: {
               id: true,
-              placedAt: true,
               totalPaise: true,
               paymentMode: true,
               type: true,
               deliveryAddress: {
-                select: { label: true, city: true, pincode: true },
+                select: {
+                  label: true,
+                  line1: true,
+                  line2: true,
+                  city: true,
+                  pincode: true,
+                },
               },
             },
           },
@@ -74,18 +79,16 @@ export default async function RiderDashboardPage() {
     },
   });
 
-  // Group by sub-order status.
-  // ACCEPTED is included: riders are auto-assigned when the merchant accepts,
-  // so they must see (and be able to decline) the order before it is packed.
   const ACTIVE_STATUSES = ["ACCEPTED", "PACKED", "PICKED_UP"];
   const active = assignments.filter((a) =>
     ACTIVE_STATUSES.includes(a.subOrder.status)
   );
-  const delivered = assignments.filter((a) => a.subOrder.status === "DELIVERED");
+  const delivered = assignments
+    .filter((a) => a.subOrder.status === "DELIVERED")
+    .slice(0, 5);
   const other = assignments.filter(
     (a) => ![...ACTIVE_STATUSES, "DELIVERED"].includes(a.subOrder.status)
   );
-
   const otherCounts = other.reduce<Record<string, number>>((acc, a) => {
     acc[a.subOrder.status] = (acc[a.subOrder.status] ?? 0) + 1;
     return acc;
@@ -93,7 +96,7 @@ export default async function RiderDashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* ── Section A: rider header card ─────────────────────────────────── */}
+      {/* ── Rider header card ────────────────────────────────────────────── */}
       <div className="rounded-2xl border p-4">
         <h1 className="text-xl font-bold">Hi, {user.name ?? user.phone}</h1>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -106,7 +109,7 @@ export default async function RiderDashboardPage() {
         </div>
       </div>
 
-      {/* ── Section B: active assignments ────────────────────────────────── */}
+      {/* ── Active assignments ───────────────────────────────────────────── */}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">
           Active assignments ({active.length})
@@ -122,65 +125,145 @@ export default async function RiderDashboardPage() {
           active.map((a) => {
             const so = a.subOrder;
             const addr = so.order.deliveryAddress;
+            const shortId = so.id.slice(0, 8);
+
+            // State machine for this card
+            const isPickedUp = so.status === "PICKED_UP";
+            const isNew =
+              a.acceptedAt === null &&
+              (so.status === "ACCEPTED" || so.status === "PACKED");
+            const isAccepted =
+              a.acceptedAt !== null &&
+              (so.status === "ACCEPTED" || so.status === "PACKED");
+
+            const badge = isPickedUp
+              ? {
+                  text: "PICKED UP — Deliver to customer",
+                  cls: "bg-blue-100 text-blue-800 border-blue-200",
+                }
+              : isAccepted
+              ? {
+                  text: "ACCEPTED — Go to store",
+                  cls: "bg-amber-100 text-amber-800 border-amber-200",
+                }
+              : {
+                  text: "NEW",
+                  cls: "bg-rose-100 text-rose-800 border-rose-200",
+                };
+
             return (
               <Card key={a.id}>
                 <CardContent className="space-y-2 p-4">
                   <div className="flex items-center justify-between gap-3">
                     <span className="font-mono text-xs text-muted-foreground">
-                      {so.id.slice(0, 8)}…
+                      {shortId}…
                     </span>
                     <span
-                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${subOrderStatusColor(
-                        so.status
-                      )}`}
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${badge.cls}`}
                     >
-                      {so.status}
+                      {badge.text}
                     </span>
                   </div>
 
-                  <p>
-                    <span className="font-semibold">{so.store.name}</span>{" "}
-                    <span className="text-sm text-muted-foreground">
-                      · {so.store.city} · {so.store.pincode}
-                    </span>
-                  </p>
+                  {/* Store — the pickup target (prominent until pickup) */}
+                  <div
+                    className={
+                      isPickedUp
+                        ? "text-sm text-muted-foreground"
+                        : "rounded-lg border bg-muted/30 p-3"
+                    }
+                  >
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Pickup from
+                    </p>
+                    <p className="font-semibold text-foreground">
+                      {so.store.name}
+                    </p>
+                    <p className="text-sm">
+                      {so.store.addressLine} · {so.store.city} ·{" "}
+                      {so.store.pincode}
+                    </p>
+                  </div>
 
-                  <p className="text-sm">
-                    Deliver to: {addr.label} · {addr.city} · {addr.pincode}
-                  </p>
+                  {/* Delivery address — the drop target (prominent after pickup) */}
+                  <div
+                    className={
+                      isPickedUp
+                        ? "rounded-lg border bg-muted/30 p-3"
+                        : "text-sm text-muted-foreground"
+                    }
+                  >
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Deliver to
+                    </p>
+                    <p className="text-sm font-medium text-foreground">
+                      {addr.label}
+                    </p>
+                    <p className="text-sm">
+                      {addr.line1}
+                      {addr.line2 ? `, ${addr.line2}` : ""} · {addr.city} ·{" "}
+                      {addr.pincode}
+                    </p>
+                  </div>
 
                   <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                     <span>
                       {so.items.length} item{so.items.length !== 1 ? "s" : ""} ·{" "}
                       {fmt(so.order.totalPaise)} · {so.order.paymentMode}
                     </span>
-                    {so.order.type === "TRIAL" && (
+                    {so.order.type === "TRIAL" ? (
                       <span className="rounded-full border border-indigo-200 bg-indigo-100 px-2 py-0.5 text-xs text-indigo-800">
                         TRIAL
+                      </span>
+                    ) : (
+                      <span className="rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
+                        NORMAL
                       </span>
                     )}
                   </p>
 
-                  {so.status === "PACKED" && (
-                    <p className="inline-block rounded border border-amber-200 bg-amber-50 px-2 py-1 font-mono text-sm">
-                      Pickup OTP: {so.pickupOtp ?? "—"}
-                    </p>
-                  )}
-                  {so.status === "PICKED_UP" && (
-                    <p className="inline-block rounded border border-blue-200 bg-blue-50 px-2 py-1 font-mono text-sm">
-                      Drop OTP: {so.dropOtp ?? "—"}
-                    </p>
+                  {/* ── State-specific actions ─────────────────────────── */}
+                  {isNew && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <AcceptAssignmentButton assignmentId={a.id} />
+                      <RejectAssignmentButton
+                        assignmentId={a.id}
+                        subOrderShortId={shortId}
+                      />
+                    </div>
                   )}
 
-                  {a.pickedAt === null &&
-                    ["ACCEPTED", "PACKED"].includes(so.status) && (
-                      <div className="pt-1">
-                        <RejectAssignmentButton
+                  {isAccepted && (
+                    <div className="space-y-2 pt-1">
+                      <p className="text-xs text-muted-foreground">
+                        Ask merchant for the pickup OTP.
+                      </p>
+                      <div className="flex flex-wrap items-start gap-2">
+                        <PickupOtpForm
                           assignmentId={a.id}
-                          subOrderShortId={so.id.slice(0, 8)}
+                          subOrderShortId={shortId}
                         />
+                        {a.pickedAt === null && (
+                          <RejectAssignmentButton
+                            assignmentId={a.id}
+                            subOrderShortId={shortId}
+                          />
+                        )}
                       </div>
-                    )}
+                    </div>
+                  )}
+
+                  {isPickedUp && (
+                    <div className="space-y-2 pt-1">
+                      <p className="text-xs text-muted-foreground">
+                        Ask customer for the drop OTP.
+                      </p>
+                      <DeliveryOtpForm
+                        assignmentId={a.id}
+                        subOrderShortId={shortId}
+                      />
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             );
@@ -188,12 +271,10 @@ export default async function RiderDashboardPage() {
         )}
       </section>
 
-      {/* ── Section C: delivered ─────────────────────────────────────────── */}
+      {/* ── Recently delivered (last 5) ──────────────────────────────────── */}
       {delivered.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-lg font-semibold">
-            Delivered ({delivered.length})
-          </h2>
+          <h2 className="text-lg font-semibold">Recently delivered</h2>
           <Card>
             <CardContent className="overflow-x-auto p-0">
               <table className="w-full text-sm">
@@ -242,7 +323,7 @@ export default async function RiderDashboardPage() {
         </section>
       )}
 
-      {/* ── Section D: other states ──────────────────────────────────────── */}
+      {/* ── Other states ─────────────────────────────────────────────────── */}
       {other.length > 0 && (
         <p className="text-xs text-muted-foreground">
           Other ({other.length}):{" "}
@@ -251,11 +332,6 @@ export default async function RiderDashboardPage() {
             .join(" · ")}
         </p>
       )}
-
-      <p className="text-xs text-muted-foreground">
-        This dashboard is read-only. Pickup/delivery actions (with OTP entry and
-        photo verification) are in the next release.
-      </p>
     </div>
   );
 }

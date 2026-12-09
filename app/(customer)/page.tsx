@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
+import { getCurrentUser } from "@/lib/auth/current-user";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -33,6 +35,14 @@ const CAT_EMOJI: Record<string, string> = {
 // Page
 // ════════════════════════════════════════════════════════════════════════════
 export default async function HomePage() {
+  // ── Role guard: non-customers belong on their own dashboard ──────────────
+  const user = await getCurrentUser();
+  if (user) {
+    if (user.role === "MERCHANT") redirect("/merchant");
+    if (user.role === "ADMIN") redirect("/admin");
+    if (user.role === "RIDER") redirect("/rider");
+  }
+
   // ── Parallel data fetch ───────────────────────────────────────────────────
   const [categories, stores, products] = await Promise.all([
     // Leaf categories (parentId is NOT null), up to 6, sorted by sortOrder

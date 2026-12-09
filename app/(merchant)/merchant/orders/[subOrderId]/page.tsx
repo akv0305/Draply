@@ -172,20 +172,24 @@ export default async function SubOrderDetailPage({ params }: PageProps) {
         </CardContent>
       </Card>
 
-      {/* ── Pickup OTP card ────────────────────────────────────────────────── */}
-      <Card className="border-amber-200 bg-amber-50">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base text-amber-900">Pickup OTP</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-1">
-          <p className="text-3xl font-mono font-bold tracking-widest text-amber-800">
-            {subOrder.pickupOtp ?? "—"}
-          </p>
-          <p className="text-xs text-amber-700">
-            Share this with the rider at pickup.
-          </p>
-        </CardContent>
-      </Card>
+      {/* ── Pickup OTP card (only while the order waits for the rider) ─────── */}
+      {subOrder.status === "PACKED" && (
+        <Card className="border-amber-200 bg-amber-50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base text-amber-900">
+              Pickup OTP
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            <p className="text-center text-4xl font-mono font-bold tracking-widest text-amber-800">
+              {subOrder.pickupOtp ?? "—"}
+            </p>
+            <p className="text-center text-xs text-amber-700">
+              Share this with the rider when they arrive to collect the order.
+            </p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* ── Items card ────────────────────────────────────────────────────── */}
       <Card>

@@ -38,6 +38,7 @@ const DEV_OTP = process.env.NEXT_PUBLIC_DEV_FIXED_OTP;
 function roleHome(role: string): string {
   if (role === "MERCHANT") return "/merchant";
   if (role === "ADMIN") return "/admin";
+  if (role === "RIDER") return "/rider";
   return "/";
 }
 

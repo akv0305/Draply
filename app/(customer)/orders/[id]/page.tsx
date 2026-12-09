@@ -396,15 +396,29 @@ export default async function OrderDetailPage({
             </h3>
             <div className="space-y-1.5">
               {order.subOrders.map((so) => (
-                <div
-                  key={so.id}
-                  className="flex items-center justify-between rounded border border-zinc-100 px-3 py-2 text-xs"
-                >
-                  <div>
-                    <p className="font-medium text-zinc-800">{so.store.name}</p>
-                    <p className="text-zinc-500">📍 {so.store.pincode}</p>
+                <div key={so.id} className="space-y-1.5">
+                  {so.status === "PICKED_UP" && (
+                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-center">
+                      <p className="text-sm font-semibold text-blue-900">
+                        Delivery OTP
+                      </p>
+                      <p className="my-1 font-mono text-4xl font-bold tracking-widest text-blue-800">
+                        {so.dropOtp ?? "—"}
+                      </p>
+                      <p className="text-xs text-blue-700">
+                        Share this with your delivery rider to confirm delivery.
+                      </p>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between rounded border border-zinc-100 px-3 py-2 text-xs">
+                    <div>
+                      <p className="font-medium text-zinc-800">
+                        {so.store.name}
+                      </p>
+                      <p className="text-zinc-500">📍 {so.store.pincode}</p>
+                    </div>
+                    <Badge variant="outline">{so.status}</Badge>
                   </div>
-                  <Badge variant="outline">{so.status}</Badge>
                 </div>
               ))}
             </div>
