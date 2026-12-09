@@ -5,13 +5,19 @@
 ## Phase 2B — Prompt 1
 
 **Date:** 2026-12-09
-**Commit:** _(fill after push in Task 10)_
-**Credits used:** _(fill from GenCode usage — note TBD if unknown)_
+**Commit:** `3321caa`
+**Credits used:** TBD (not visible at report time; fill in from the GenCode usage panel)
 **Files:** /middleware.ts, /app/(rider)/layout.tsx, /app/(rider)/rider/page.tsx, /components/customer/trial-decisions.tsx, /docs/CHANGELOG.md, /docs/ROADMAP.md
 **Schema changes:** none
-**Git tags:** v0.1.0-mvp verified/created if missing
-**Deviations:** _(fill in from Task 10 report)_
-**Test outcome:** _(pending user testing)_
+**Git tags:** v0.1.0-mvp already existed on the remote (6c429ee); no tag action needed
+**Deviations:**
+- Assignment has no sub-order-level "delivered" timestamp on the sub-order itself, so the Delivered table's "Delivered at" column uses `Assignment.deliveredAt` (null shows "—"). Nothing writes it yet, so it will read "—" until the rider actions prompt.
+- Assignments are ordered by `assignedAt desc` instead of `id desc` (ids are random cuids, so `id` order is meaningless).
+- The rider "Delivered" group matches `DELIVERED` only; `SubOrderStatus` has no `COMPLETED` value.
+- Rider layout resolves the user via `getCurrentUser()` (lib/auth) rather than copying the merchant layout's inline phone resolver; behaviour is identical.
+- Middleware already protected routes by session only; role check lives in the rider layout (non-RIDER users are redirected to `/`).
+- `/docs/CONVENTIONS.md` (10 lines) and `/docs/SCHEMA.md` (84 lines) pre-exist and were left untouched.
+**Test outcome:** pending user testing
 
 Summary: Rider app skeleton (read-only dashboard at /rider using Assignment table). Settlement button copy rewritten. Loose ends closed: CHANGELOG TBD filled, .env.local.example ticked off in ROADMAP, v0.1.0-mvp tag verified/created, /docs/ inventory reported.
 
