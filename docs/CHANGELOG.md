@@ -1,0 +1,46 @@
+# Draply — Changelog
+
+> **Convention:** Every prompt appends a new entry here with: date, commit hash, credits used, files touched, schema changes, deviations, test outcome. Newest at top.
+
+## Phase 2A — Housekeeping
+
+**Date:** 2026-12-09
+**Commit:** _(to be filled when this prompt pushes)_
+**Credits used:** _(fill in from GenCode report)_
+**Files:** /docs/MASTERPLAN.md, /docs/CHANGELOG.md, /docs/ROADMAP.md, /.env.local.example, /README.md
+**Schema changes:** none
+**Git tag:** `v0.2.0-phase2a-complete` on previous commit `fe2bb32`
+**Deviations:** _(fill in)_
+
+## Phase 2A — Feature prompts
+
+| # | Date | Commit | Credits | Title | Schema changes |
+|---|---|---|---|---|---|
+| 1 | — | `f1b8fa7` | 1,216 | Browse pages (category + store) + home card links | none |
+| 2 | — | `8912395` | 840 | Merchant Accept/Pack/Pickup actions + home shows leaf categories | none |
+| 3 | — | `4d3ff36` | 440 | Address CRUD (list, add, delete, set default) | none |
+| 3-fix | — | `aefdf5c` | — | Restore pnpm-lock.yaml | none |
+| 4 | — | `08928d6` | 447 | Env check + pincode→coords table + admin order detail page | none |
+| 5 | — | `9dbe9f6` | 321 | Customer returns flow (request + display) | none |
+| 6 | — | `6578360` | 659 | Trial activation + checkout deposit + trial-aware placement | + `OrderItem.isTrial` |
+| 7 | — | `9326b45` | 919 | Trial decisions + settlement + toaster position fix | + `Trial.closedAt`, `TrialItem.orderItemId`+FK+index, `OrderItem.trialItems` back-rel, `Order.completedAt` |
+| 8 | — | `fe2bb32` | 633 | Return eligibility rules + order closure cleanup | none |
+
+**Phase 2A totals:** 8 feature prompts + 1 lockfile restore. ~5,475 credits across prompts 1–8. Average 684 cr/prompt in GenCode.
+
+## Phase 1 — MVP scaffold (summary)
+
+Phase 1 was built in Genspark AI Developer (not GenCode). See git history for commits. Closed with tag `v0.1.0-mvp` at commit `6c429ee`.
+
+**Scope shipped:**
+- Next.js 14 App Router scaffold, Tailwind + shadcn/ui, 24 UI components
+- Prisma schema: 21 models, 14 enums
+- Seed data: 13 users, 2 merchants, 8 stores, 15 categories, 120 products, 1,237 variants
+- Supabase synthetic-email magic-link auth with dev OTP `123456`
+- Customer flow: home, PDP, cart, checkout with real Prisma transaction + inventory decrement, orders list, order detail
+- Merchant dashboard with stub action buttons
+- Admin read-only platform dashboard
+- Demo: rider auto-progress simulator every 5 seconds, OrderEvent audit trail, skeleton loaders on route transitions
+- Home page visual polish
+
+**Phase 1 total spend:** ~7,272 credits (10,000 cr chunk).
