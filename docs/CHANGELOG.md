@@ -5,12 +5,16 @@
 ## Phase 2A — Housekeeping
 
 **Date:** 2026-12-09
-**Commit:** _(to be filled when this prompt pushes)_
-**Credits used:** _(fill in from GenCode report)_
+**Commit:** `6ec308c`
+**Credits used:** TBD (not visible at report time; fill in from the GenCode usage panel)
 **Files:** /docs/MASTERPLAN.md, /docs/CHANGELOG.md, /docs/ROADMAP.md, /.env.local.example, /README.md
 **Schema changes:** none
-**Git tag:** `v0.2.0-phase2a-complete` on previous commit `fe2bb32`
-**Deviations:** _(fill in)_
+**Git tag:** `v0.2.0-phase2a-complete` on previous commit `fe2bb32` (pushed to remote)
+**Deviations:**
+- README keeps the pointer to the existing `/docs/CONVENTIONS.md` and adds one to `/docs/SCHEMA.md`; both files already existed.
+- `.env.local.example` had been deleted in the working tree since an earlier session; it is restored from the new template, so git records it as a modification of the committed file (15 insertions, 5 deletions).
+- The order-lifecycle diagram in MASTERPLAN is reformatted as a code block; wording is unchanged.
+- No build run (docs only); `tsc --noEmit` clean.
 
 ## Phase 2A — Feature prompts
 
