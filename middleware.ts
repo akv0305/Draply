@@ -47,6 +47,7 @@ export async function middleware(req: NextRequest) {
   const isProtected =
     path.startsWith("/merchant") ||
     path.startsWith("/admin") ||
+    path.startsWith("/rider") ||
     path.startsWith("/account") ||
     path.startsWith("/orders") ||
     path.startsWith("/checkout");

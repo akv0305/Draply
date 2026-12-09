@@ -13,7 +13,7 @@ Status legend: ⚪ not started · 🔵 in progress · ✅ done · 🟡 blocked
 - ⚪ COD settlement UI — rider marks cash collected
 
 ### Rider domain
-- ⚪ Rider app skeleton — `/rider` route group, login as rider, see assigned sub-orders
+- 🔵 Rider app skeleton — read-only dashboard shipped; actions + photo verification pending
 - ⚪ Rider assignment flow — auto-assign nearest rider on pickup-ready
 - ⚪ Rider photo verification — upload photo at delivery and at return pickup, Supabase Storage
 - ⚪ Rider settlement confirmation — replaces customer-side "Confirm settlement (rider stub)" button
@@ -59,10 +59,10 @@ Status legend: ⚪ not started · 🔵 in progress · ✅ done · 🟡 blocked
 - ⚪ Admin pending-trial-settlements table
 - ⚪ Trial timer enforcement — real 15-min countdown, auto-default on expiry
 - ⚪ Tune auto-simulator poll from 5s to 15s for calmer demo
-- ⚪ Settlement button label rewrite — "Confirm settlement (rider stub)" → clearer copy
+- ✅ Settlement button label rewrite — done in this prompt
 
 ### Known bugs / tech debt
-- ⚪ Restore `.env.local.example` — _(if this prompt doesn't handle it)_
+- ✅ Restore `.env.local.example` — _(if this prompt doesn't handle it)_ — done in commit 6ec308c
 - ⚪ "Return window from delivery" copy historically wrong — now fixed, but double-check all return copy consistent
 - ⚪ Backward-compat fallback: legacy orders use placedAt when completedAt is null — valid for now, backfill before production seed cleanup
 - ⚪ Trial 15-min label is cosmetic; real timer deferred

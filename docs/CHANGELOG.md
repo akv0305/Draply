@@ -2,11 +2,24 @@
 
 > **Convention:** Every prompt appends a new entry here with: date, commit hash, credits used, files touched, schema changes, deviations, test outcome. Newest at top.
 
+## Phase 2B — Prompt 1
+
+**Date:** 2026-12-09
+**Commit:** _(fill after push in Task 10)_
+**Credits used:** _(fill from GenCode usage — note TBD if unknown)_
+**Files:** /middleware.ts, /app/(rider)/layout.tsx, /app/(rider)/rider/page.tsx, /components/customer/trial-decisions.tsx, /docs/CHANGELOG.md, /docs/ROADMAP.md
+**Schema changes:** none
+**Git tags:** v0.1.0-mvp verified/created if missing
+**Deviations:** _(fill in from Task 10 report)_
+**Test outcome:** _(pending user testing)_
+
+Summary: Rider app skeleton (read-only dashboard at /rider using Assignment table). Settlement button copy rewritten. Loose ends closed: CHANGELOG TBD filled, .env.local.example ticked off in ROADMAP, v0.1.0-mvp tag verified/created, /docs/ inventory reported.
+
 ## Phase 2A — Housekeeping
 
 **Date:** 2026-12-09
 **Commit:** `6ec308c`
-**Credits used:** TBD (not visible at report time; fill in from the GenCode usage panel)
+**Credits used:** 598
 **Files:** /docs/MASTERPLAN.md, /docs/CHANGELOG.md, /docs/ROADMAP.md, /.env.local.example, /README.md
 **Schema changes:** none
 **Git tag:** `v0.2.0-phase2a-complete` on previous commit `fe2bb32` (pushed to remote)

@@ -138,9 +138,9 @@ export function TrialDecisions({
         )}
 
         <p className="text-xs text-muted-foreground">
-          In the real app, the rider will collect payment / return items /
-          confirm refund here. For demo purposes, click below to simulate
-          settlement completion.
+          In production, your delivery rider will confirm this on their device
+          after collecting any payment or returned items. For this demo, click
+          below to complete the order.
         </p>
 
         <Button
@@ -149,7 +149,7 @@ export function TrialDecisions({
           disabled={isPending}
           onClick={handleSettle}
         >
-          {isPending ? "Closing…" : "Confirm settlement (rider stub)"}
+          {isPending ? "Closing…" : "Complete order (rider will confirm in app)"}
         </Button>
       </Card>
     );
