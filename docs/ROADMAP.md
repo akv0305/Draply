@@ -13,12 +13,20 @@ Status legend: ⚪ not started · 🔵 in progress · ✅ done · 🟡 blocked
 - ⚪ COD settlement UI — rider marks cash collected
 
 ### Rider domain
-- 🔵 Rider app skeleton — read-only dashboard shipped; actions + photo verification pending
+- 🔵 Rider app skeleton — dashboard with accept / reject / OTP actions shipped; photo verification pending (Phase 2B.2d)
+- ✅ Rider explicit Accept flow — Phase 2B.2c
+- ✅ Pickup OTP verification by rider — Phase 2B.2c
+- ✅ Drop OTP verification by rider — Phase 2B.2c
+- ✅ Role-based login routing — Phase 2B.2a
+- ✅ Simulator env toggle — Phase 2B.2a
 - ✅ Rider auto-assignment on merchant accept (geo + round-robin) — Phase 2B.2b
 - ✅ Rider reject with auto re-assignment — Phase 2B.2b
 - ⚪ Rider reassignment timeout / broadcast / Supabase Realtime — deferred (out of scope in 2B.2b)
-- ⚪ Rider photo verification — upload photo at delivery and at return pickup, Supabase Storage
 - ⚪ Rider settlement confirmation — replaces customer-side "Confirm settlement (rider stub)" button
+
+### Phase 2B.2d — next up
+- ⚪ Supabase Storage bucket setup — private bucket + upload helper for rider photos
+- ⚪ Rider return photo verification — upload photo at delivery and at return pickup (moved here from Rider domain)
 
 ### Auth production-ization
 - ⚪ Real SMS OTP via Twilio or MSG91

@@ -2,10 +2,44 @@
 
 > **Convention:** Every prompt appends a new entry here with: date, commit hash, credits used, files touched, schema changes, deviations, test outcome. Newest at top.
 
+## Phase 2B.2a — Role-based routing + simulator toggle (df3a7f7)
+
+**Date:** 2026-12-09
+- Login redirects by role (CUSTOMER /, MERCHANT /merchant, ADMIN /admin, RIDER /rider).
+- Home page guards non-customer roles and redirects to their dashboard.
+- Auto-progress simulator gated by NEXT_PUBLIC_DEMO_AUTO_PROGRESS (default "false").
+- .env.local.example backfilled with NEXT_PUBLIC_RIDER_MAX_RADIUS_KM and NEXT_PUBLIC_DEMO_AUTO_PROGRESS.
+**Schema changes:** none
+**Credits used:** TBD (not visible at report time; fill in from the GenCode usage panel)
+
+## Phase 2B.2c — Rider accept + pickup/drop OTP flow (df3a7f7)
+
+**Date:** 2026-12-09
+- Three new rider actions: acceptAssignment, confirmPickupWithOtp, confirmDeliveryWithOtp.
+- Rider dashboard rewritten with state-driven UI (NEW → ACCEPTED → PICKED_UP → DELIVERED).
+- Pickup OTP moved from rider dashboard to merchant sub-order page.
+- Drop OTP surfaced on customer /orders/[id] when status = PICKED_UP.
+- Rider.status transitions: AVAILABLE → ASSIGNED (on auto-assign) → EN_ROUTE_TO_STORE (on accept) → EN_ROUTE_TO_CUSTOMER (on pickup) → AVAILABLE (on delivery if no other active). Both enum values exist, so the BUSY fallback was not needed.
+- On drop OTP: parent Order marked DELIVERED when all sub-orders delivered; completedAt set only for NORMAL orders (TRIAL completedAt still on settlement).
+**Schema changes:** none
+**Files:** /app/(auth)/login/page.tsx, /app/(customer)/page.tsx, /components/customer/order-progress-poller.tsx, /.env.local.example, /app/(rider)/actions.ts, /app/(rider)/rider/page.tsx, /components/rider/accept-assignment-button.tsx, /components/rider/pickup-otp-form.tsx, /components/rider/delivery-otp-form.tsx, /app/(merchant)/merchant/orders/[subOrderId]/page.tsx, /app/(customer)/orders/[id]/page.tsx
+**Credits used:** TBD (not visible at report time; fill in from the GenCode usage panel)
+**Deviations:**
+- Entries are placed at the top of this file, per its "newest at top" convention (the prompt said append at the end).
+- Used explicit `git add` paths instead of `git add -A` (MASTERPLAN rule).
+- Pickup/drop OTP forms accept 4-6 digits (`^\d{4,6}$`); the DB comments say 4-digit, and the server does an exact string match against the stored OTP.
+- Rider dashboard: the old "read-only" footer note was removed; the Delivered table is now "Recently delivered" and capped at the 5 most recent.
+- Rider dashboard no longer selects `pickupOtp`/`dropOtp` at all (not just hidden), so the values never reach the rider's browser.
+- In the ACCEPTED/PACKED state the Reject button stays visible next to the pickup form until pickup, consistent with the 2B.2b reject rule.
+- Rider-side accept sets the rider to EN_ROUTE_TO_STORE even if the sub-order is still ACCEPTED (not yet packed); the rider then waits for the pickup OTP.
+- The merchant pickup-OTP card is hidden unless sub-order status is PACKED (previously always shown).
+- Not tested end-to-end against live data at the time of writing.
+**Test outcome:** pending user testing
+
 ## Phase 2B.2b — Rider auto-assignment + reject (cb8b608)
 
 **Date:** 2026-12-09
-**Credits used:** TBD (not visible at report time; fill in from the GenCode usage panel)
+**Credits used:** 1007
 **Schema changes:** + `RejectedAssignment` model (`@@unique([subOrderId, riderId])`, `@@index([subOrderId])`) with back-relations `SubOrder.rejectedAssignments` and `Rider.rejectedAssignments`. Additive; pushed via session-mode pooler.
 - Added RejectedAssignment model (additive, schema push via session pooler).
 - Haversine geo helper + env NEXT_PUBLIC_RIDER_MAX_RADIUS_KM (default 5 km).

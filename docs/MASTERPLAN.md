@@ -39,6 +39,7 @@ Next: **Phase 2A Housekeeping** (this prompt), then **Phase 2B** (real integrati
 | `NEXT_PUBLIC_TRIAL_MAX_ITEMS` | Max trial items per cart | 5 |
 | `NEXT_PUBLIC_RETURN_WINDOW_DAYS` | Days after completion to request return | 7 |
 | `NEXT_PUBLIC_RIDER_MAX_RADIUS_KM` | Max store→rider distance for auto-assignment | 5 |
+| `NEXT_PUBLIC_DEMO_AUTO_PROGRESS` | Enables the order auto-progress simulator (dev only) | `false` |
 
 ## Core business model (locked decisions)
 
@@ -116,6 +117,16 @@ PLACED → PAID → STORE_NOTIFIED → ACCEPTED → PACKED → PICKED_UP → DEL
 - Tiebreak: fewest active assignments (`deliveredAt IS NULL`), then nearest, then `riderId` ascending (deterministic).
 - Assignment failure never blocks the merchant's Accept or the simulator; it is recorded as a `RIDER_ASSIGNMENT_FAILED` event.
 - Events: `RIDER_AUTO_ASSIGNED`, `RIDER_ASSIGNMENT_FAILED`, `RIDER_REJECTED`, `RIDER_REASSIGNED`, `RIDER_REASSIGNMENT_FAILED`.
+
+### Rider pickup / delivery (locked in Phase 2B.2c)
+
+- Pickup OTP: visible to the merchant on the sub-order page only (while status is PACKED); the rider types it in. It is never sent to the rider's browser.
+- Drop OTP: visible to the customer on `/orders/[id]` (while the sub-order is PICKED_UP); the rider types it in. It is never sent to the rider's browser.
+- Rider accept is explicit (sets `Assignment.acceptedAt`); reject is allowed only before `pickedAt` is set.
+- Rider status transitions: AVAILABLE → ASSIGNED (auto-assign) → EN_ROUTE_TO_STORE (accept) → EN_ROUTE_TO_CUSTOMER (pickup) → AVAILABLE (delivery, if no other active assignment). Falls back to BUSY only if the enum lacks these values (it currently has them).
+- On the last sub-order's drop OTP the parent Order becomes DELIVERED; `completedAt` is set only for NORMAL orders (TRIAL still closes on settlement).
+- Auto-progress simulator is disabled by default via `NEXT_PUBLIC_DEMO_AUTO_PROGRESS` (set to "true" to enable); dev-only tool.
+- Logged-in non-customers are redirected from `/` to their role dashboard; login routes by role.
 
 ## Architecture rules
 
